@@ -1,0 +1,113 @@
+import 'dart:async';
+import 'package:flutter/services.dart';
+
+/// VPN 连接状态。
+enum VpnStatus {
+  disconnected,
+  connecting,
+  connected,
+  disconnecting,
+  invalid,
+  unknown,
+}
+
+/// VPN 服务抽象：通过平台通道与 iOS 原生 NEVPNManager 通信。
+abstract class VpnService {
+  VpnStatus get status;
+  String get statusText;
+  bool get isConnected;
+  bool get isConnecting;
+
+  Future<void> configure(String server, int port);
+  Future<void> connect();
+  Future<void> disconnect();
+  Future<void> load();
+}
+
+/// 默认实现：使用 MethodChannel 与 iOS 原生代码通信。
+class VpnServiceImpl implements VpnService {
+  static const MethodChannel _channel = MethodChannel('com.vpn.ios/vpn');
+
+  VpnStatus _status = VpnStatus.disconnected;
+  String _statusText = '未连接';
+  bool _isConnecting = false;
+
+  VpnServiceImpl() {
+    _channel.setMethodCallHandler(_handleMethod);
+  }
+
+  @override
+  VpnStatus get status => _status;
+
+  @override
+  String get statusText => _statusText;
+
+  @override
+  bool get isConnected => _status == VpnStatus.connected;
+
+  @override
+  bool get isConnecting => _isConnecting;
+
+  Future<dynamic> _handleMethod(MethodCall call) async {
+    switch (call.method) {
+      case 'onStatusChanged':
+        _updateStatus(call.arguments as String? ?? 'disconnected');
+        break;
+    }
+    return null;
+  }
+
+  void _updateStatus(String rawStatus) {
+    switch (rawStatus) {
+      case 'connected':
+        _status = VpnStatus.connected;
+        _statusText = '已连接';
+        break;
+      case 'connecting':
+        _status = VpnStatus.connecting;
+        _statusText = '正在连接...';
+        break;
+      case 'disconnected':
+        _status = VpnStatus.disconnected;
+        _statusText = '未连接';
+        break;
+      case 'disconnecting':
+        _status = VpnStatus.disconnecting;
+        _statusText = '正在断开...';
+        break;
+      case 'invalid':
+        _status = VpnStatus.invalid;
+        _statusText = '配置无效';
+        break;
+      default:
+        _status = VpnStatus.unknown;
+        _statusText = '未知状态';
+        break;
+    }
+    _isConnecting = _status == VpnStatus.connecting ||
+        _status == VpnStatus.disconnecting;
+  }
+
+  @override
+  Future<void> configure(String server, int port) async {
+    await _channel.invokeMethod('configure', <String, dynamic>{
+      'server': server,
+      'port': port,
+    });
+  }
+
+  @override
+  Future<void> connect() async {
+    await _channel.invokeMethod('connect');
+  }
+
+  @override
+  Future<void> disconnect() async {
+    await _channel.invokeMethod('disconnect');
+  }
+
+  @override
+  Future<void> load() async {
+    await _channel.invokeMethod('load');
+  }
+}
