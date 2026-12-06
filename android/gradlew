@@ -1,0 +1,28 @@
+#!/bin/bash
+
+# Gradle wrapper script for Flutter Android builds
+# This is a minimal wrapper; run `flutter create .` to regenerate a full wrapper.
+
+APP_HOME="$(cd "$(dirname "$0")" && pwd)"
+
+# Determine the Java command to use to start the JVM.
+if [ -n "$JAVA_HOME" ] ; then
+    JAVACMD="$JAVA_HOME/bin/java"
+else
+    JAVACMD=java
+fi
+
+if [ ! -x "$JAVACMD" ] ; then
+    echo "Error: JAVA_HOME is not set correctly." >&2
+    exit 1
+fi
+
+GRADLE_USER_HOME="${GRADLE_USER_HOME:-$HOME/.gradle}"
+GRADLE_WRAPPER_JAR="$APP_HOME/gradle/wrapper/gradle-wrapper.jar"
+
+if [ ! -f "$GRADLE_WRAPPER_JAR" ]; then
+    echo "Gradle wrapper JAR not found. Please run 'flutter create .' to regenerate." >&2
+    exit 1
+fi
+
+exec "$JAVACMD" -jar "$GRADLE_WRAPPER_JAR" "$@"

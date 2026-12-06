@@ -1,0 +1,9 @@
+# Localizations: English is the template/primary language, Chinese is the
+# secondary locale (business requirement: bilingual app, English first).
+arb-dir: lib/l10n
+template-arb-file: app_en.arb
+output-localization-file: app_localizations.dart
+output-class: AppLocalizations
+# Real generated sources under lib/ so they can be imported and analysed directly.
+output-dir: lib/l10n/gen
+nullable-getter: false
