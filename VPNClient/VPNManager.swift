@@ -51,7 +51,7 @@ final class VPNManager: NSObject {
     /// 启动 VPN 连接
     func connect(completion: @escaping (Error?) -> Void) {
         do {
-            try manager.connection.startVPN()
+            try manager.connection.startVPNTunnel()
             completion(nil)
         } catch {
             completion(error)
@@ -60,6 +60,6 @@ final class VPNManager: NSObject {
 
     /// 断开 VPN 连接
     func disconnect() {
-        manager.connection.stopVPN()
+        manager.connection.stopVPNTunnel()
     }
 }

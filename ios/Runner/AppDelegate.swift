@@ -77,7 +77,7 @@ class VpnChannelHandler: NSObject, FlutterPlugin {
 
   private func handleConnect(result: @escaping FlutterResult) {
     do {
-      try vpnManager.connection.startVPN()
+      try vpnManager.connection.startVPNTunnel()
       result(nil)
     } catch {
       result(FlutterError(
@@ -89,7 +89,7 @@ class VpnChannelHandler: NSObject, FlutterPlugin {
   }
 
   private func handleDisconnect(result: @escaping FlutterResult) {
-    vpnManager.connection.stopVPN()
+    vpnManager.connection.stopVPNTunnel()
     result(nil)
   }
 
