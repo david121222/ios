@@ -83,8 +83,10 @@ workflows:
   # ---------------------------------------------------------------
   ios-workflow:
     name: "iOS App Store Build"
+
     integrations:
       app_store_connect: d1
+
     environment:
       ios_signing:
         distribution_type: app_store
@@ -111,22 +113,15 @@ workflows:
         script: |
           flutter test
 
-      - name: Apply iOS provisioning profiles
-        script: |
-          xcode-project use-profiles
-
-      - name: Build iOS IPA
-        script: |
-          xcode-project build-ipa --project ios/Runner.xcodeproj --scheme Runner
       - name: Diagnose iOS project
         script: |
           set -o pipefail
 
-          echo "===== Validate project file ====="
+          echo "===== Validate project ====="
           plutil -lint ios/Runner.xcodeproj/project.pbxproj
 
-          echo "===== List project targets and schemes ====="
-          xcodebuild -list -project ios/Runner.xcodeproj 2>&1
+          echo "===== List targets and schemes ====="
+          xcodebuild -list -project ios/Runner.xcodeproj
 
           echo "===== Show build settings ====="
           xcodebuild \
@@ -134,13 +129,34 @@ workflows:
             -scheme Runner \
             -showBuildSettings \
             2>&1 | tee /tmp/xcode-build-settings.log
+
+      - name: Apply iOS provisioning profiles
+        script: |
+          xcode-project use-profiles --project ios/Runner.xcodeproj
+
+      - name: Verify signing configuration
+        script: |
+          echo "===== Installed provisioning profiles ====="
+          ls -la ~/Library/MobileDevice/Provisioning\ Profiles/ || true
+
+          echo "===== Available signing identities ====="
+          security find-identity -v -p codesigning
+
+      - name: Build iOS IPA
+        script: |
+          xcode-project build-ipa \
+            --project ios/Runner.xcodeproj \
+            --scheme Runner
+
       - name: Check IPA
-        script: ls -la build/ios/ipa/
+        script: |
+          ls -la build/ios/ipa/
 
     artifacts:
       - build/ios/ipa/*.ipa
       - build/ios/archive/*.xcarchive
       - build/ios/ipa/*.dSYM.zip
+
     publishing:
       app_store_connect:
         auth: integration
