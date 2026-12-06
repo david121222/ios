@@ -7,6 +7,7 @@ workflows:
     max_build_duration: 30
     environment:
       flutter: stable
+      java: openjdk17
     scripts:
       - name: Enable Flutter analytics opt-out (CI)
         script: |
@@ -24,7 +25,61 @@ workflows:
       - build/coverage/lcov.info
 
   # ---------------------------------------------------------------
-  # 2. iOS 正式包构建 + 打包 IPA（VPN 主流水线）
+  # 2. Android 构建 + 签名 + Google Play 发布（主流水线）
+  # ---------------------------------------------------------------
+  flutter-android-build:
+    name: Flutter Android Build & Publish
+    max_build_duration: 90
+    environment:
+      flutter: stable
+      java: openjdk17
+      cocoapods: default
+    scripts:
+      - name: Enable Flutter analytics opt-out (CI)
+        script: |
+          flutter config --no-analytics
+      - name: Get Flutter packages
+        script: |
+          flutter pub get
+      - name: Run Flutter analyzer
+        script: |
+          flutter analyze --no-fatal-infos || true
+      - name: Run Flutter tests
+        script: |
+          flutter test
+      - name: Generate app launcher icons
+        script: |
+          flutter pub run flutter_launcher_icons:main
+      - name: Configure Android signing (key.properties + keystore)
+        script: |
+          # 敏感信息来自 Codemagic 环境变量，不要硬编码或提交到 Git
+          cat > android/key.properties <<EOF
+          storePassword=$KEYSTORE_PASSWORD
+          keyPassword=$KEY_PASSWORD
+          keyAlias=$KEY_ALIAS
+          storeFile=./myapp.jks
+          EOF
+          # 还原签名文件（Codemagic 环境变量中需以 base64 存储 KEYSTORE_BASE64）
+          echo "$KEYSTORE_BASE64" | base64 --decode > android/myapp.jks
+          chmod 600 android/myapp.jks
+      - name: Build Android Release APK
+        script: |
+          cd android
+          ./gradlew assembleRelease
+      - name: Build Android Release App Bundle
+        script: |
+          cd android
+          ./gradlew bundleRelease
+    artifacts:
+      - android/app/build/outputs/apk/release/app-release.apk
+      - android/app/build/outputs/bundle/release/app-release.aab
+    publishing:
+      google_play:
+        credentials: $GOOGLE_PLAY_SERVICE_ACCOUNT_JSON
+        track: production
+
+  # ---------------------------------------------------------------
+  # 3. iOS 构建（可选；需在 Codemagic 后台配置代码签名证书/描述文件）
   # ---------------------------------------------------------------
   ios-workflow:
     name: "iOS App Store Build"
@@ -86,3 +141,7 @@ workflows:
       - build/ios/ipa/*.ipa
       - build/ios/archive/*.xcarchive
       - build/ios/ipa/*.dSYM.zip
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
