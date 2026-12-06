@@ -1,0 +1,52 @@
+workflows:
+  # ---------------------------------------------------------------
+  # 1. Flutter 测试 + 静态分析（适合 PR / 每次推送快速反馈）
+  # ---------------------------------------------------------------
+  flutter-test-analyze:
+    name: Flutter Test & Analyze
+    max_build_duration: 30
+    environment:
+      flutter: stable
+    scripts:
+      - name: Enable Flutter analytics opt-out (CI)
+        script: |
+          flutter config --no-analytics
+      - name: Get Flutter packages
+        script: |
+          cd ios && flutter pub get
+      - name: Run Flutter analyzer
+        script: |
+          cd ios && flutter analyze --no-fatal-infos || true
+      - name: Run Flutter tests
+        script: |
+          cd ios && flutter test --coverage
+    artifacts:
+      - build/coverage/lcov.info
+
+  # ---------------------------------------------------------------
+  # 2. iOS 正式包构建 + 打包 IPA（VPN 主流水线）
+  # ---------------------------------------------------------------
+  vpn-ios-release:
+    name: VPN iOS Release IPA
+    max_build_duration: 90
+    integrations:
+      app_store_connect: v1
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: "com.mpx.vpn"
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - name: Enable Flutter analytics opt-out (CI)
+        script: |
+          flutter config --no-analytics
+      - name: Apply iOS provisioning profiles
+        script: |
+          xcode-project use-profiles
+      - name: Build iOS Release IPA
+        script: |
+          xcode-project build-ipa --project ios/Runner.xcodeproj --scheme Runner
+    artifacts:
+      - build/ios/ipa/*.ipa
