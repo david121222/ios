@@ -58,7 +58,7 @@ workflows:
 
       - name: Apply iOS provisioning profiles
         script: |
-          xcode-project use-profiles
+          xcode-project use-profiles --project ios/Runner.xcodeproj
 
       - name: Build iOS IPA
         script: |
