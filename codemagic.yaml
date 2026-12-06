@@ -32,8 +32,8 @@ workflows:
       app_store_connect: v1
     environment:
       ios_signing:
-        certificates: v1
-        provisioning_profiles: v2
+        certificates: [v1]
+        provisioning_profiles: [v2]
 
       flutter: stable
       xcode: latest
