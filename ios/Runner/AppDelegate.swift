@@ -68,7 +68,18 @@ class VpnChannelHandler: NSObject, FlutterPlugin {
 
     do {
       try configure(server: server, port: port)
-      result(nil)
+      // 保存配置到系统偏好设置，否则 startVPNTunnel 会报 configurationInvalid
+      vpnManager.saveToPreferences { error in
+        if let error = error {
+          result(FlutterError(
+            code: "SAVE_ERROR",
+            message: error.localizedDescription,
+            details: nil
+          ))
+        } else {
+          result(nil)
+        }
+      }
     } catch {
       result(FlutterError(
         code: "CONFIG_ERROR",
