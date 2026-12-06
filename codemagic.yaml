@@ -29,11 +29,11 @@ workflows:
   ios-workflow:
     name: "iOS App Store Build"
     integrations:
-      app_store_connect: v1
+      app_store_connect: d1
     environment:
       ios_signing:
-        certificates: [v1]
-        provisioning_profiles: [v2]
+        certificates: app_store
+        bundle_identifier: "com.mpx.lifeStoryApp"
 
       flutter: stable
       xcode: latest
