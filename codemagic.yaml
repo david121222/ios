@@ -13,40 +13,76 @@ workflows:
           flutter config --no-analytics
       - name: Get Flutter packages
         script: |
-          cd ios && flutter pub get
+          flutter pub get
       - name: Run Flutter analyzer
         script: |
-          cd ios && flutter analyze --no-fatal-infos || true
+          flutter analyze --no-fatal-infos || true
       - name: Run Flutter tests
         script: |
-          cd ios && flutter test --coverage
+          flutter test --coverage
     artifacts:
       - build/coverage/lcov.info
 
   # ---------------------------------------------------------------
   # 2. iOS 正式包构建 + 打包 IPA（VPN 主流水线）
   # ---------------------------------------------------------------
-  vpn-ios-release:
-    name: VPN iOS Release IPA
-    max_build_duration: 90
+  ios-workflow:
+    name: "iOS App Store Build"
     integrations:
       app_store_connect: v1
     environment:
       ios_signing:
         distribution_type: app_store
         bundle_identifier: "com.mpx.vpn"
+
       flutter: stable
       xcode: latest
       cocoapods: default
+
     scripts:
-      - name: Enable Flutter analytics opt-out (CI)
+      - name: Enable Flutter analytics opt-out
         script: |
           flutter config --no-analytics
+
+      - name: Get Flutter packages
+        script: |
+          flutter pub get
+
+      - name: Run Flutter analyzer
+        script: |
+          flutter analyze --no-fatal-infos || true
+
+      - name: Run Flutter tests
+        script: |
+          flutter test
+
       - name: Apply iOS provisioning profiles
         script: |
           xcode-project use-profiles
-      - name: Build iOS Release IPA
+
+      - name: Build iOS IPA
         script: |
           xcode-project build-ipa --project ios/Runner.xcodeproj --scheme Runner
+      - name: Diagnose iOS project
+        script: |
+          set -o pipefail
+
+          echo "===== Validate project file ====="
+          plutil -lint ios/Runner.xcodeproj/project.pbxproj
+
+          echo "===== List project targets and schemes ====="
+          xcodebuild -list -project ios/Runner.xcodeproj 2>&1
+
+          echo "===== Show build settings ====="
+          xcodebuild \
+            -project ios/Runner.xcodeproj \
+            -scheme Runner \
+            -showBuildSettings \
+            2>&1 | tee /tmp/xcode-build-settings.log
+      - name: Check IPA
+        script: ls -la build/ios/ipa/
+
     artifacts:
       - build/ios/ipa/*.ipa
+      - build/ios/archive/*.xcarchive
+      - build/ios/ipa/*.dSYM.zip
