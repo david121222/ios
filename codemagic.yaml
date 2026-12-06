@@ -109,6 +109,10 @@ workflows:
         script: |
           flutter analyze --no-fatal-infos || true
 
+      - name: Run Flutter tests
+        script: |
+          flutter test
+
       - name: Diagnose iOS project
         script: |
           set -o pipefail

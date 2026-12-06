@@ -74,7 +74,7 @@ class _VpnPageState extends State<VpnPage> {
   IconData _statusIcon(VpnStatus status) {
     switch (status) {
       case VpnStatus.connected:
-        return Icons.vpn_key;
+        return Icons.vpn_lock;
       case VpnStatus.connecting:
       case VpnStatus.disconnecting:
         return Icons.hourglass_empty;
@@ -82,7 +82,7 @@ class _VpnPageState extends State<VpnPage> {
       case VpnStatus.unknown:
         return Icons.error;
       case VpnStatus.disconnected:
-        return Icons.vpn_key_off;
+        return Icons.lock_open;
     }
   }
 
@@ -141,7 +141,7 @@ class _VpnPageState extends State<VpnPage> {
                 labelText: '服务器地址',
                 hintText: '例如：23.94.207.26',
                 border: OutlineInputBorder(),
-                prefixIcon: Icon(Icons.server),
+                prefixIcon: Icon(Icons.web),
               ),
               keyboardType: TextInputType.url,
             ),
@@ -181,9 +181,7 @@ class _VpnPageState extends State<VpnPage> {
               child: ElevatedButton.icon(
                 onPressed: _vpnService.isConnecting ? null : _toggleVpn,
                 icon: Icon(
-                  _vpnService.isConnected
-                      ? Icons.power_settings_new
-                      : Icons.power_settings_new,
+                  Icons.power_settings_new,
                   color: _vpnService.isConnected ? Colors.red : Colors.blue,
                 ),
                 label: Text(
