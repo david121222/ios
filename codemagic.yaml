@@ -133,7 +133,31 @@ workflows:
       - name: Apply iOS provisioning profiles
         script: |
           xcode-project use-profiles --project ios/Runner.xcodeproj
+      - name: Inspect provisioning profile
+        script: |
+          PROFILE=$(find "$HOME/Library/MobileDevice/Provisioning Profiles" \
+          -name "*.mobileprovision" | head -n 1)
 
+          echo "===== Profile path ====="
+          echo "$PROFILE"
+      
+          echo "===== Decode profile ====="
+          security cms -D -i "$PROFILE" > /tmp/profile.plist
+      
+          echo "===== Profile information ====="
+          /usr/libexec/PlistBuddy -c "Print :Name" /tmp/profile.plist
+          /usr/libexec/PlistBuddy -c "Print :UUID" /tmp/profile.plist
+          /usr/libexec/PlistBuddy -c "Print :TeamIdentifier:0" /tmp/profile.plist
+          /usr/libexec/PlistBuddy -c "Print :Entitlements:application-identifier" /tmp/profile.plist
+          /usr/libexec/PlistBuddy -c "Print :Entitlements:get-task-allow" /tmp/profile.plist
+          /usr/libexec/PlistBuddy -c "Print :ExpirationDate" /tmp/profile.plist
+          /usr/libexec/PlistBuddy -c "Print :ProvisionedDevices" /tmp/profile.plist || true
+          /usr/libexec/PlistBuddy -c "Print :ProvisionsAllDevices" /tmp/profile.plist || true
+      - name: Inspect Xcode signing settings
+        script: |
+          grep -nE \
+            'CODE_SIGN_STYLE|CODE_SIGN_IDENTITY|PROVISIONING_PROFILE_SPECIFIER|DEVELOPMENT_TEAM|PRODUCT_BUNDLE_IDENTIFIER' \
+            ios/Runner.xcodeproj/project.pbxproj
       - name: Verify signing configuration
         script: |
           echo "===== Installed provisioning profiles ====="
