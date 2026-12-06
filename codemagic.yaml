@@ -32,8 +32,8 @@ workflows:
       app_store_connect: v1
     environment:
       ios_signing:
-        distribution_type: app_store
-        bundle_identifier: "com.mpx.vpn"
+        certificates: v1
+        provisioning_profiles: v2
 
       flutter: stable
       xcode: latest
