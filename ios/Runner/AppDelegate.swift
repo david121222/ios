@@ -9,7 +9,10 @@ import NetworkExtension
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     // 注册 VPN 平台通道插件
-    VpnChannelHandler.register(with: self)
+    guard let registrar = registrar(forPlugin: "VpnChannelHandler") else {
+        return false
+    }
+    VpnChannelHandler.register(with: registrar)
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
