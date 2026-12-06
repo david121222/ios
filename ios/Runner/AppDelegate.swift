@@ -112,7 +112,6 @@ class VpnChannelHandler: NSObject, FlutterPlugin {
     let proto = NETunnelProviderProtocol()
     proto.providerBundleIdentifier = "com.vpn.ios.PacketTunnelExtension"
     proto.serverAddress = server
-    proto.port = NSNumber(value: port)
     proto.providerConfiguration = [
       "server": server,
       "port": port
