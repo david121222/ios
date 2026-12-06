@@ -17,10 +17,10 @@ Future<void> main() async {
   // Restore the saved language before the first frame so no text flickers.
   await LocaleController.instance.load();
   // Load the persisted backend base URL (if any).
-  await AppConfig.loadBaseUrl();
+  await AppConfig.instance.loadBaseUrl();
   SessionGuard.instance.attach(
     navigatorKey: navigatorKey,
-    loginPageBuilder: () => const LoginPage(),
+    loginPageBuilder: (context) => const LoginPage(),
   );
   runApp(const LifeStoryApp());
 }
@@ -31,7 +31,7 @@ class LifeStoryApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<Locale>(
-      valueListenable: LocaleController.instance,
+      valueListenable: LocaleController.instance.valueListenable,
       builder: (context, locale, child) => MaterialApp(
         title: 'Life Story',
         navigatorKey: navigatorKey,

@@ -11,7 +11,7 @@ class LocaleController {
 
   final _locale = ValueNotifier<Locale>(const Locale('en', 'US'));
 
-  ValueListenable<Locale> get valueListenable => _locale;
+  ValueNotifier<Locale> get valueListenable => _locale;
 
   /// 支持的语言列表：英文优先，中文次之。
   static const List<Locale> supported = [
