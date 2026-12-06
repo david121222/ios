@@ -9,13 +9,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:life_story_app/main.dart';
+import 'package:life_story_app/ui/vpn_page.dart';
 
 void main() {
   testWidgets('App loads without crashing', (WidgetTester tester) async {
     // Build our app and trigger a frame.
     await tester.pumpWidget(const LifeStoryApp());
 
-    // Verify that the app builds and the boot page is shown.
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    // Verify that the VPN page is shown.
+    expect(find.byType(VpnPage), findsOneWidget);
+    expect(find.text('VPN'), findsOneWidget);
   });
 }
