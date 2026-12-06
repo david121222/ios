@@ -51,31 +51,34 @@ class VpnServiceImpl implements VpnService {
   Future<dynamic> _handleMethod(MethodCall call) async {
     switch (call.method) {
       case 'onStatusChanged':
-        _updateStatus(call.arguments as String? ?? 'disconnected');
+        _updateStatus(call.arguments as String? ?? '1');
         break;
     }
     return null;
   }
 
+  /// NEVPNConnectionStatus 原始值映射
+  /// 0=invalid, 1=disconnected, 2=connecting, 3=connected, 4=disconnecting, 5=reasserting, 6=none
   void _updateStatus(String rawStatus) {
-    switch (rawStatus) {
-      case 'connected':
+    final code = int.tryParse(rawStatus) ?? 1;
+    switch (code) {
+      case 3:
         _status = VpnStatus.connected;
         _statusText = '已连接';
         break;
-      case 'connecting':
+      case 2:
         _status = VpnStatus.connecting;
         _statusText = '正在连接...';
         break;
-      case 'disconnected':
-        _status = VpnStatus.disconnected;
-        _statusText = '未连接';
-        break;
-      case 'disconnecting':
+      case 4:
         _status = VpnStatus.disconnecting;
         _statusText = '正在断开...';
         break;
-      case 'invalid':
+      case 1:
+        _status = VpnStatus.disconnected;
+        _statusText = '未连接';
+        break;
+      case 0:
         _status = VpnStatus.invalid;
         _statusText = '配置无效';
         break;
@@ -109,5 +112,10 @@ class VpnServiceImpl implements VpnService {
   @override
   Future<void> load() async {
     await _channel.invokeMethod('load');
+  }
+
+  /// 查询当前 VPN 连接状态（原始值字符串）
+  Future<String> queryStatus() async {
+    return await _channel.invokeMethod('status') as String;
   }
 }

@@ -35,6 +35,22 @@ class VpnChannelHandler: NSObject, FlutterPlugin {
     let instance = VpnChannelHandler()
     self.channel = channel
     registrar.addMethodCallDelegate(instance, channel: channel)
+
+    // 监听 VPN 连接状态变化，实时推送给 Flutter
+    NotificationCenter.default.addObserver(
+      forName: NSNotification.Name.NEVPNConnectionStatusDidChange,
+      object: vpnManager.connection,
+      queue: .main
+    ) { _ in
+      VpnChannelHandler.sendStatusChanged()
+    }
+  }
+
+  /// 向 Flutter 发送当前 VPN 状态
+  static func sendStatusChanged() {
+    guard let channel = channel else { return }
+    let status = NEVPNManager.shared().connection.status.rawValue
+    channel.invokeMethod("onStatusChanged", arguments: String(status))
   }
 
   func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
@@ -47,6 +63,8 @@ class VpnChannelHandler: NSObject, FlutterPlugin {
       handleDisconnect(result: result)
     case "load":
       handleLoad(result: result)
+    case "status":
+      handleStatus(result: result)
     default:
       result(FlutterMethodNotImplemented)
     }
@@ -90,6 +108,15 @@ class VpnChannelHandler: NSObject, FlutterPlugin {
   }
 
   private func handleConnect(result: @escaping FlutterResult) {
+    // 检查是否已配置
+    guard vpnManager.protocolConfiguration != nil else {
+      result(FlutterError(
+        code: "NOT_CONFIGURED",
+        message: "未配置 VPN，请先调用 configure",
+        details: nil
+      ))
+      return
+    }
     do {
       try vpnManager.connection.startVPNTunnel()
       result(nil)
@@ -116,9 +143,15 @@ class VpnChannelHandler: NSObject, FlutterPlugin {
           details: nil
         ))
       } else {
+        VpnChannelHandler.sendStatusChanged()
         result(nil)
       }
     }
+  }
+
+  private func handleStatus(result: @escaping FlutterResult) {
+    let status = vpnManager.connection.status.rawValue
+    result(String(status))
   }
 
   /// 配置个人 VPN（Packet Tunnel Provider）
