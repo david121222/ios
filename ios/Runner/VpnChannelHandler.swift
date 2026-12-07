@@ -6,9 +6,13 @@ import UIKit
 /// 使用标准 IKEv2 协议，无需 Packet Tunnel Extension，配置保存后即可在 iPhone 系统设置 > VPN 中看到 VPN 绑定。
 class VpnChannelHandler: NSObject, FlutterPlugin {
 
-    private let vpnManager = NEVPNManager.shared()
-    private var channel: FlutterMethodChannel?
+    /// 共享的 VPN 管理器实例
+    let vpnManager = NEVPNManager.shared()
 
+    /// Flutter MethodChannel
+    var channel: FlutterMethodChannel?
+
+    /// 静态注册入口（供 Flutter 插件机制调用）
     static func register(with registrar: FlutterPluginRegistrar) {
         let channel = FlutterMethodChannel(
             name: "com.vpn.ios/vpn",
@@ -18,12 +22,26 @@ class VpnChannelHandler: NSObject, FlutterPlugin {
         instance.channel = channel
         registrar.addMethodCallDelegate(instance, channel: channel)
 
-        // App 启动时自动加载已保存的 VPN 配置，使系统设置 > VPN 中能显示该 App 的 VPN 绑定
-        instance.vpnManager.loadFromPreferences { _ in
-            if instance.vpnManager.protocolConfiguration != nil {
+        // App 启动时自动加载已保存的 VPN 配置
+        instance.loadOnLaunch()
+    }
+
+    /// 由 AppDelegate 调用，直接设置 channel
+    func setup(channel: FlutterMethodChannel) {
+        self.channel = channel
+        channel.setMethodCallHandler(self.handle)
+
+        // App 启动时自动加载已保存的 VPN 配置
+        loadOnLaunch()
+    }
+
+    /// App 启动时自动加载已保存的 VPN 配置
+    func loadOnLaunch() {
+        vpnManager.loadFromPreferences { _ in
+            if self.vpnManager.protocolConfiguration != nil {
                 UserDefaults.standard.set(true, forKey: "vpn_permission_granted")
                 UserDefaults.standard.synchronize()
-                instance.sendStatusChanged()
+                self.sendStatusChanged()
             }
         }
     }
