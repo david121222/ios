@@ -78,17 +78,18 @@ class VpnChannelHandler: NSObject, FlutterPlugin {
     return UserDefaults.standard.bool(forKey: "vpn_permission_granted")
   }
 
-  /// 打开 iPhone 系统 VPN 设置页面
+  /// 打开 iPhone 系统设置页面（引导用户前往“设置 > VPN”开启 VPN）
+  /// iOS 没有公开 API 可直接打开“设置 > VPN”页面，此处打开通用设置
   static func openVPNSettings() {
-    let urlString = "App-prefs:VPN" // 尝试直接打开 VPN 设置
-    if let url = URL(string: urlString),
+    // 尝试打开通用设置
+    if let url = URL(string: "App-prefs:General"),
        UIApplication.shared.canOpenURL(url) {
       UIApplication.shared.open(url, options: [:], completionHandler: nil)
-    } else {
-      // 回退到通用设置页面
-      if let url = URL(string: "App-prefs:General") {
-        UIApplication.shared.open(url, options: [:], completionHandler: nil)
-      }
+      return
+    }
+    // 回退到 App 自身设置页面
+    if let url = URL(string: UIApplication.openSettingsURLString) {
+      UIApplication.shared.open(url, options: [:], completionHandler: nil)
     }
   }
 

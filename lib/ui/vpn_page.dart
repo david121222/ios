@@ -42,14 +42,6 @@ class _VpnPageState extends State<VpnPage> {
       return;
     }
 
-    // 检查 VPN 权限是否已开通，未开通则打开系统设置引导用户配置
-    final hasPermission = await _vpnService.checkVpnPermission();
-    if (!hasPermission) {
-      await _vpnService.openVPNSettings();
-      setState(() => _errorText = '请在系统设置中完成 VPN 配置与授权，返回后重新连接');
-      return;
-    }
-
     final port = int.tryParse(_portController.text.trim());
     final server = _serverController.text.trim();
 
@@ -62,8 +54,27 @@ class _VpnPageState extends State<VpnPage> {
       return;
     }
 
+    // 检查 VPN 权限是否已开通
+    final hasPermission = await _vpnService.checkVpnPermission();
+
+    if (!hasPermission) {
+      // 尚未配置：先在 App 中保存 VPN 配置到系统偏好设置，
+      // 这样 iPhone 系统设置 > VPN 才会出现该 App 的 VPN 绑定条目
+      try {
+        await _vpnService.configure(server, port);
+      } catch (e) {
+        setState(() => _errorText = '配置保存失败：$e');
+        return;
+      }
+
+      // 配置已保存，打开系统设置引导用户开启 VPN
+      await _vpnService.openVPNSettings();
+      setState(() => _errorText = 'VPN 配置已保存，请在系统设置 > VPN 中开启该配置，返回后重新连接');
+      return;
+    }
+
+    // 已有权限，直接连接
     try {
-      await _vpnService.configure(server, port);
       await _vpnService.connect();
     } catch (e) {
       setState(() => _errorText = '连接失败：$e');
