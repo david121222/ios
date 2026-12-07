@@ -1,156 +1,449 @@
-import Foundation
-import NetworkExtension
-import Network
 
-/// Packet Tunnel Provider：创建虚拟网卡（TUN），读取 IP 包并通过 TLS 隧道转发到 VPN 服务器。
-/// 与现有 Android/Java 客户端兼容：4 字节大端长度头 + 原始 IP 包数据。
+import Foundation
+import Network
+import NetworkExtension
+import Darwin
+
+/// Packet Tunnel Provider
+///
+/// 数据帧协议：
+/// 4 字节 UInt32 大端长度 + 原始 IP 包
 final class PacketTunnelProvider: NEPacketTunnelProvider {
 
     private var connection: NWConnection?
+    private var receiveBuffer = Data()
 
-    override func startTunnel(options: [String: NSObject]?, completionHandler: @escaping (Error?) -> Void) {
-        // 配置虚拟网卡：10.0.0.2/24，默认路由 0.0.0.0/0，DNS 8.8.8.8
-        let settings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: "10.0.0.2")
-        settings.ipv4Settings = NEIPv4Settings(
-            addresses: ["10.0.0.2"],
-            subnetMasks: ["255.255.255.0"]
-        )
-        settings.ipv4Settings?.includedRoutes = [
-            NEIPv4Route(destinationAddress: "0.0.0.0", subnetMask: "0.0.0.0")
-        ]
-        settings.dnsSettings = NEDNSSettings(servers: ["8.8.8.8"])
-        settings.mtu = 1500
+    private let queue = DispatchQueue(
+        label: "com.mpx.vpn.packet-tunnel"
+    )
 
-        setTunnelNetworkSettings(settings) { error in
+    private var isStopping = false
+
+    // MARK: - Start Tunnel
+
+    override func startTunnel(
+        options: [String: NSObject]?,
+        completionHandler: @escaping (Error?) -> Void
+    ) {
+
+        guard let proto = protocolConfiguration
+                as? NETunnelProviderProtocol else {
+
+            completionHandler(makeError(
+                code: 1001,
+                message: "VPN 协议配置无效"
+            ))
+            return
+        }
+
+        guard let server = proto.serverAddress,
+              !server.isEmpty else {
+
+            completionHandler(makeError(
+                code: 1002,
+                message: "VPN 服务器地址为空"
+            ))
+            return
+        }
+
+        let providerConfig = proto.providerConfiguration ?? [:]
+
+        let port = providerConfig["port"] as? Int ?? 443
+
+        guard (1...65535).contains(port) else {
+
+            completionHandler(makeError(
+                code: 1003,
+                message: "VPN 服务器端口无效"
+            ))
+            return
+        }
+
+        isStopping = false
+        receiveBuffer.removeAll()
+
+        NSLog("[VPN] 开始连接服务器：%@:%d", server, port)
+
+        // 先建立底层 TLS 连接，再设置默认路由，
+        // 避免连接服务器的流量被新建的 VPN 默认路由再次送入隧道。
+        connectToServer(
+            host: server,
+            port: port
+        ) { [weak self] error in
+
+            guard let self = self else {
+                completionHandler(
+                    NSError(
+                        domain: "PacketTunnelProvider",
+                        code: 1004,
+                        userInfo: [
+                            NSLocalizedDescriptionKey: "VPN Provider 已释放"
+                        ]
+                    )
+                )
+                return
+            }
+
             if let error = error {
                 completionHandler(error)
                 return
             }
 
-            let server = self.protocolConfiguration?.serverAddress ?? "23.94.207.26"
-            let port = self.protocolConfiguration?.port?.intValue ?? 443
+            self.configureNetworkSettings { settingsError in
 
-            self.connectToServer(host: server, port: port) { error in
-                if let error = error {
-                    completionHandler(error)
+                if let settingsError = settingsError {
+                    self.connection?.cancel()
+                    self.connection = nil
+                    completionHandler(settingsError)
                     return
                 }
+
                 self.startReadingPackets()
+
                 completionHandler(nil)
+
+                NSLog("[VPN] 隧道启动成功")
             }
         }
     }
 
-    override func stopTunnel(with reason: NEProviderStopReason, completionHandler: @escaping () -> Void) {
-        self.connection?.cancel()
-        self.connection = nil
+    // MARK: - Stop Tunnel
+
+    override func stopTunnel(
+        with reason: NEProviderStopReason,
+        completionHandler: @escaping () -> Void
+    ) {
+
+        isStopping = true
+
+        connection?.cancel()
+        connection = nil
+
+        receiveBuffer.removeAll()
+
+        NSLog("[VPN] 隧道已停止，reason=%ld", reason.rawValue)
+
         completionHandler()
     }
 
-    override func handlePacket(_ packet: Data) {
-        // 从虚拟网卡收到 IP 包，发送到服务器
-        self.sendPacketToServer(packet)
+    // MARK: - Network Settings
+
+    private func configureNetworkSettings(
+        completion: @escaping (Error?) -> Void
+    ) {
+
+        let settings = NEPacketTunnelNetworkSettings(
+            tunnelRemoteAddress: "10.0.0.2"
+        )
+
+        settings.ipv4Settings = NEIPv4Settings(
+            addresses: ["10.0.0.2"],
+            subnetMasks: ["255.255.255.0"]
+        )
+
+        settings.ipv4Settings?.includedRoutes = [
+            NEIPv4Route(
+                destinationAddress: "0.0.0.0",
+                subnetMask: "0.0.0.0"
+            )
+        ]
+
+        settings.dnsSettings = NEDNSSettings(
+            servers: ["8.8.8.8"]
+        )
+
+        settings.mtu = 1400
+
+        setTunnelNetworkSettings(settings) { error in
+
+            if let error = error {
+                NSLog(
+                    "[VPN] 设置虚拟网卡失败：%@",
+                    error.localizedDescription
+                )
+            }
+
+            completion(error)
+        }
     }
 
-    // MARK: - 私有方法
+    // MARK: - TLS Connection
 
-    private func connectToServer(host: String, port: Int, completion: @escaping (Error?) -> Void) {
-        guard let nwHost = NWEndpoint.Host(host),
-              let nwPort = NWEndpoint.Port(rawValue: UInt16(port)) else {
-            completion(NSError(
-                domain: "PacketTunnelProvider",
-                code: 2,
-                userInfo: [NSLocalizedDescriptionKey: "无效的服务器地址或端口"]
+    private func connectToServer(
+        host: String,
+        port: Int,
+        completion: @escaping (Error?) -> Void
+    ) {
+
+        guard let nwPort = NWEndpoint.Port(rawValue: UInt16(port)) else {
+
+            completion(makeError(
+                code: 1005,
+                message: "无效的服务器端口"
             ))
             return
         }
 
-        let endpoint = NWEndpoint.hostPort(host: nwHost, port: nwPort)
-        let connection = NWConnection(to: endpoint, using: .tls)
+        let endpoint = NWEndpoint.hostPort(
+            host: NWEndpoint.Host(host),
+            port: nwPort
+        )
 
-        self.connection = connection
+        let conn = NWConnection(
+            to: endpoint,
+            using: .tls
+        )
 
-        connection.stateUpdateHandler = { [weak self] state in
+        connection = conn
+
+        conn.stateUpdateHandler = { [weak self] state in
+
+            guard let self = self else {
+                return
+            }
+
             switch state {
+
             case .ready:
+
+                NSLog("[VPN] TLS 连接成功")
+
+                self.receiveFromServer()
+
                 completion(nil)
+
             case .failed(let error):
-                self?.connection = nil
+
+                NSLog(
+                    "[VPN] TLS 连接失败：%@",
+                    error.localizedDescription
+                )
+
+                self.connection = nil
+
                 completion(error)
+
             case .cancelled:
-                break
+
+                NSLog("[VPN] TLS 连接已取消")
+
             default:
                 break
             }
         }
 
-        connection.start(queue: .global())
-        // 建立连接后开始从服务器接收数据
-        self.receiveFromServer()
+        conn.start(queue: queue)
     }
 
-    /// 持续从虚拟网卡读取 IP 包
+    // MARK: - Read Packets From iOS
+
     private func startReadingPackets() {
-        self.packetFlow.readPackets { [weak self] packets in
-            guard let self = self else { return }
+
+        guard !isStopping else {
+            return
+        }
+
+        packetFlow.readPackets { [weak self] packets, protocols in
+
+            guard let self = self,
+                  !self.isStopping else {
+                return
+            }
+
             for packet in packets {
                 self.sendPacketToServer(packet)
             }
+
             self.startReadingPackets()
         }
     }
 
-    /// 将 IP 包封装帧头（4 字节长度）并发送到服务器
+    // MARK: - Send Packet To Server
+
     private func sendPacketToServer(_ packet: Data) {
+
+        guard !isStopping,
+              let connection = connection else {
+            return
+        }
+
+        guard !packet.isEmpty,
+              packet.count <= 65535 else {
+            return
+        }
+
         var frame = Data()
+
         var length = UInt32(packet.count).bigEndian
-        frame.append(Data(bytes: &length, count: 4))
+
+        frame.append(
+            Data(bytes: &length, count: 4)
+        )
+
         frame.append(packet)
 
-        self.connection?.send(content: frame, completion: .contentProcessed { error in
-            if let error = error {
-                NSLog("[VPN] 发送包失败: \(error.localizedDescription)")
-            }
-        })
-    }
+        connection.send(
+            content: frame,
+            completion: .contentProcessed { error in
 
-    /// 持续从服务器接收数据
-    private func receiveFromServer() {
-        self.connection?.receive(minimumIncompleteLength: 4, maximumLength: 65535 + 4) { [weak self] content, _, _, error in
-            guard let self = self else { return }
-            if let error = error {
-                NSLog("[VPN] 接收失败: \(error.localizedDescription)")
-                return
-            }
-            guard let data = content, data.count >= 4 else {
-                self.receiveFromServer()
-                return
-            }
+                if let error = error {
 
-            let length = data.withUnsafeBytes { $0.load(as: UInt32.self) }.bigEndian
-            guard Int(length) > 0 && Int(length) <= 65535 else {
-                self.receiveFromServer()
-                return
-            }
-
-            self.receivePacketBody(length: Int(length)) { packet in
-                if let packet = packet {
-                    self.packetFlow.writePackets([packet], withCompletionHandler: nil)
+                    NSLog(
+                        "[VPN] 发送数据失败：%@",
+                        error.localizedDescription
+                    )
                 }
-                self.receiveFromServer()
             }
+        )
+    }
+
+    // MARK: - Receive Data From Server
+
+    private func receiveFromServer() {
+
+        guard !isStopping,
+              let connection = connection else {
+            return
+        }
+
+        connection.receive(
+            minimumIncompleteLength: 1,
+            maximumLength: 65536
+        ) { [weak self] content, _, isComplete, error in
+
+            guard let self = self,
+                  !self.isStopping else {
+                return
+            }
+
+            if let error = error {
+
+                NSLog(
+                    "[VPN] 接收服务器数据失败：%@",
+                    error.localizedDescription
+                )
+
+                return
+            }
+
+            if let content = content,
+               !content.isEmpty {
+
+                self.receiveBuffer.append(content)
+
+                self.parseReceivedFrames()
+            }
+
+            if isComplete {
+
+                NSLog("[VPN] 服务器关闭连接")
+
+                return
+            }
+
+            self.receiveFromServer()
         }
     }
 
-    /// 接收指定长度的包体
-    private func receivePacketBody(length: Int, completion: @escaping (Data?) -> Void) {
-        self.connection?.receive(minimumIncompleteLength: length, maximumLength: length) { content, _, _, error in
-            if let error = error {
-                NSLog("[VPN] 接收包体失败: \(error.localizedDescription)")
-                completion(nil)
+    // MARK: - Parse TCP Frames
+
+    /// TCP 是字节流，不能假定一次 receive 就对应一个完整数据帧。
+    /// 缓冲区可能包含半个帧，也可能包含多个完整帧。
+    private func parseReceivedFrames() {
+
+        while receiveBuffer.count >= 4 {
+
+            let b0 = UInt32(receiveBuffer[0])
+            let b1 = UInt32(receiveBuffer[1])
+            let b2 = UInt32(receiveBuffer[2])
+            let b3 = UInt32(receiveBuffer[3])
+
+            let length =
+                (b0 << 24) |
+                (b1 << 16) |
+                (b2 << 8) |
+                b3
+
+            guard length > 0,
+                  length <= 65535 else {
+
+                NSLog("[VPN] 收到非法数据帧长度：%u", length)
+
+                connection?.cancel()
+                connection = nil
+
                 return
             }
-            completion(content)
+
+            let frameLength = 4 + Int(length)
+
+            // 数据还没有收完整，等待下一次 receive
+            guard receiveBuffer.count >= frameLength else {
+                return
+            }
+
+            let packet = receiveBuffer.subdata(
+                in: 4..<frameLength
+            )
+
+            receiveBuffer.removeSubrange(
+                0..<frameLength
+            )
+
+            writePacketToTunnel(packet)
         }
+    }
+
+    // MARK: - Write Packet To iOS
+
+    private func writePacketToTunnel(_ packet: Data) {
+
+        guard let firstByte = packet.first else {
+            return
+        }
+
+        let version = firstByte >> 4
+
+        let proto: Int32
+
+        switch version {
+
+        case 4:
+            proto = AF_INET
+
+        case 6:
+            proto = AF_INET6
+
+        default:
+            NSLog("[VPN] 不支持的 IP 协议版本：%d", version)
+            return
+        }
+
+        let success = packetFlow.writePackets(
+            [packet],
+            withProtocols: [
+                NSNumber(value: proto)
+            ]
+        )
+
+        if !success {
+            NSLog("[VPN] 写入虚拟网卡失败")
+        }
+    }
+
+    // MARK: - Error
+
+    private func makeError(
+        code: Int,
+        message: String
+    ) -> NSError {
+
+        return NSError(
+            domain: "PacketTunnelProvider",
+            code: code,
+            userInfo: [
+                NSLocalizedDescriptionKey: message
+            ]
+        )
     }
 }
