@@ -74,6 +74,11 @@ class VpnServiceImpl implements VpnService {
     return await _channel.invokeMethod('checkVpnPermission') as bool;
   }
 
+  /// 打开 iPhone 系统 VPN 设置页面
+  Future<void> openVPNSettings() async {
+    await _channel.invokeMethod('openVPNSettings');
+  }
+
   /// NEVPNConnectionStatus 原始值映射
   /// 0=invalid, 1=disconnected, 2=connecting, 3=connected, 4=disconnecting, 5=reasserting, 6=none
   void _updateStatus(String rawStatus) {

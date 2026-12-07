@@ -68,6 +68,20 @@ class VpnChannelHandler: NSObject, FlutterPlugin {
     return UserDefaults.standard.bool(forKey: "vpn_permission_granted")
   }
 
+  /// 打开 iPhone 系统 VPN 设置页面
+  static func openVPNSettings() {
+    let urlString = "App-prefs:VPN" // 尝试直接打开 VPN 设置
+    if let url = URL(string: urlString),
+       UIApplication.shared.canOpenURL(url) {
+      UIApplication.shared.open(url, options: [:], completionHandler: nil)
+    } else {
+      // 回退到通用设置页面
+      if let url = URL(string: "App-prefs:General") {
+        UIApplication.shared.open(url, options: [:], completionHandler: nil)
+      }
+    }
+  }
+
   func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     switch call.method {
     case "configure":
@@ -82,6 +96,9 @@ class VpnChannelHandler: NSObject, FlutterPlugin {
       handleStatus(result: result)
     case "checkVpnPermission":
       result(VpnChannelHandler.checkVpnPermission())
+    case "openVPNSettings":
+      VpnChannelHandler.openVPNSettings()
+      result(nil)
     default:
       result(FlutterMethodNotImplemented)
     }

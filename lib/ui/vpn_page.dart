@@ -42,6 +42,14 @@ class _VpnPageState extends State<VpnPage> {
       return;
     }
 
+    // 检查 VPN 权限是否已开通，未开通则打开系统设置引导用户配置
+    final hasPermission = await _vpnService.checkVpnPermission();
+    if (!hasPermission) {
+      await _vpnService.openVPNSettings();
+      setState(() => _errorText = '请在系统设置中完成 VPN 配置与授权，返回后重新连接');
+      return;
+    }
+
     final port = int.tryParse(_portController.text.trim());
     final server = _serverController.text.trim();
 
