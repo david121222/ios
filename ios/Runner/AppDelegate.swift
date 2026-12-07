@@ -156,7 +156,7 @@ import NetworkExtension
 
     private func handleLoad(result: @escaping FlutterResult) {
         vpnManager.loadFromPreferences { error in
-            if let error = error {
+            if error != nil {
                 // 第一次使用时没有保存的配置，loadFromPreferences 可能会报错，这是正常的，不应中断流程
                 result(nil)
             } else {
