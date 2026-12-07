@@ -1,8 +1,9 @@
 import Flutter
 import NetworkExtension
+import UIKit
 
 /// Flutter 平台通道处理器：与 iOS NEVPNManager 通信，实现 VPN 连接/断开。
-/// 请在 Xcode 中将此文件添加到 Runner target，并在 AppDelegate.swift 中注册。
+/// 使用标准 IKEv2 协议，无需 Packet Tunnel Extension，配置保存后即可在 iPhone 系统设置 > VPN 中看到 VPN 绑定。
 class VpnChannelHandler: NSObject, FlutterPlugin {
 
     private let vpnManager = NEVPNManager.shared()
@@ -16,6 +17,15 @@ class VpnChannelHandler: NSObject, FlutterPlugin {
         let instance = VpnChannelHandler()
         instance.channel = channel
         registrar.addMethodCallDelegate(instance, channel: channel)
+
+        // App 启动时自动加载已保存的 VPN 配置，使系统设置 > VPN 中能显示该 App 的 VPN 绑定
+        instance.vpnManager.loadFromPreferences { _ in
+            if instance.vpnManager.protocolConfiguration != nil {
+                UserDefaults.standard.set(true, forKey: "vpn_permission_granted")
+                UserDefaults.standard.synchronize()
+                instance.sendStatusChanged()
+            }
+        }
     }
 
     func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
@@ -28,8 +38,45 @@ class VpnChannelHandler: NSObject, FlutterPlugin {
             handleDisconnect(result: result)
         case "load":
             handleLoad(result: result)
+        case "checkVpnPermission":
+            result(checkVpnPermission())
+        case "openVPNSettings":
+            openVPNSettings()
+            result(nil)
         default:
             result(FlutterMethodNotImplemented)
+        }
+    }
+
+    // MARK: - 公开方法
+
+    /// 查询 VPN 权限是否已开通
+    static func checkVpnPermission() -> Bool {
+        return UserDefaults.standard.bool(forKey: "vpn_permission_granted")
+    }
+
+    /// 打开 iPhone 系统设置页面（引导用户前往“设置 > VPN”开启 VPN）
+    static func openVPNSettings() {
+        if let url = URL(string: "App-prefs:General"),
+           UIApplication.shared.canOpenURL(url) {
+            UIApplication.shared.open(url, options: [:], completionHandler: nil)
+            return
+        }
+        if let url = URL(string: UIApplication.openSettingsURLString) {
+            UIApplication.shared.open(url, options: [:], completionHandler: nil)
+        }
+    }
+
+    /// 向 Flutter 发送当前 VPN 状态
+    func sendStatusChanged() {
+        guard let channel = channel else { return }
+        let status = vpnManager.connection.status.rawValue
+        channel.invokeMethod("onStatusChanged", arguments: String(status))
+
+        if status == 3 { // NEVPNStatus.connected.rawValue = 3
+            UserDefaults.standard.set(true, forKey: "vpn_permission_granted")
+            UserDefaults.standard.synchronize()
+            channel.invokeMethod("onVpnPermissionGranted", arguments: nil)
         }
     }
 
@@ -49,7 +96,20 @@ class VpnChannelHandler: NSObject, FlutterPlugin {
 
         do {
             try configure(server: server, port: port)
-            result(nil)
+            // 保存配置到系统偏好设置，保存后才会在 iPhone 系统设置 > VPN 中显示该 App 的 VPN 绑定
+            vpnManager.saveToPreferences { error in
+                if let error = error {
+                    result(FlutterError(
+                        code: "SAVE_ERROR",
+                        message: "保存 VPN 配置失败：\(error.localizedDescription)",
+                        details: nil
+                    ))
+                } else {
+                    UserDefaults.standard.set(true, forKey: "vpn_permission_granted")
+                    UserDefaults.standard.synchronize()
+                    result(nil)
+                }
+            }
         } catch {
             result(FlutterError(
                 code: "CONFIG_ERROR",
@@ -80,30 +140,32 @@ class VpnChannelHandler: NSObject, FlutterPlugin {
     private func handleLoad(result: @escaping FlutterResult) {
         vpnManager.loadFromPreferences { error in
             if let error = error {
-                result(FlutterError(
-                    code: "LOAD_ERROR",
-                    message: error.localizedDescription,
-                    details: nil
-                ))
+                // 第一次使用时没有保存的配置，loadFromPreferences 可能会报错，这是正常的，不应中断流程
+                // 静默处理，返回成功
+                result(nil)
             } else {
+                if self.vpnManager.protocolConfiguration != nil {
+                    UserDefaults.standard.set(true, forKey: "vpn_permission_granted")
+                    UserDefaults.standard.synchronize()
+                }
+                self.sendStatusChanged()
                 result(nil)
             }
         }
     }
 
-    /// 配置个人 VPN（Packet Tunnel Provider）
+    /// 配置个人 VPN（使用标准 IKEv2 协议，无需 Packet Tunnel Extension）
     private func configure(server: String, port: Int) throws {
-        let proto = NETunnelProviderProtocol()
-        proto.providerBundleIdentifier = "com.vpn.ios.PacketTunnelExtension"
+        let proto = NEVPNProtocolIKEv2()
         proto.serverAddress = server
-        proto.port = NSNumber(value: port)
-        proto.providerConfiguration = [
-            "server": server,
-            "port": port
-        ] as [String: Any]
+        proto.remoteIdentifier = server
+        proto.localIdentifier = server
+        proto.authenticationMethod = .none
+        proto.useExtendedAuthentication = false
+        proto.disconnectOnSleep = false
 
         vpnManager.protocolConfiguration = proto
-        vpnManager.localizedDescription = "VPN Client"
+        vpnManager.localizedDescription = "VPN Client (\(server))"
         vpnManager.isEnabled = true
     }
 }

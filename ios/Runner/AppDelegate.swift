@@ -13,13 +13,7 @@ import NetworkExtension
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
 
-    // 注册 VPN 平台通道
-    guard let registrar = registrar(forPlugin: "VpnChannelHandler") else {
-      return false
-    }
-
-    VpnChannelHandler.register(with: registrar)
-
+    // VPN 平台通道由 VpnChannelHandler.swift 通过 Flutter 自动插件注册机制处理
     return super.application(
       application,
       didFinishLaunchingWithOptions: launchOptions
@@ -35,69 +29,10 @@ import NetworkExtension
   }
 }
 
-// MARK: - VPN Channel Handler
 
-class VpnChannelHandler: NSObject, FlutterPlugin {
+// VPN 平台通道由 VpnChannelHandler.swift 通过 Flutter 自动插件注册机制处理
 
-  // 必须与 Xcode 中 PacketTunnelExtension Target 的 Bundle Identifier 一致
-  private let providerBundleIdentifier = "com.mpx.vpn"
-
-  private let vpnDescription = "VPN Client"
-
-  // 当前实例使用的 Packet Tunnel Manager
-  private var vpnManager: NETunnelProviderManager?
-
-  // Flutter MethodChannel
-  private static var channel: FlutterMethodChannel?
-
-  // 当前正在使用的 VPN Manager
-  private static var currentManager: NETunnelProviderManager?
-
-  // VPN 状态监听器，避免重复注册
-  private static var statusObserver: NSObjectProtocol?
-
-  // MARK: - Register
-
-  static func register(with registrar: FlutterPluginRegistrar) {
-
-    let channel = FlutterMethodChannel(
-      name: "com.vpn.ios/vpn",
-      binaryMessenger: registrar.messenger()
-    )
-
-    let instance = VpnChannelHandler()
-
-    self.channel = channel
-
-    registrar.addMethodCallDelegate(
-      instance,
-      channel: channel
-    )
-
-    // 加载已经保存的 Packet Tunnel 配置
-    instance.loadManager(createIfNeeded: false) { result in
-
-      switch result {
-
-      case .success(let manager):
-
-        instance.vpnManager = manager
-
-        Self.currentManager = manager
-
-        Self.registerStatusObserver(manager: manager)
-
-        Self.sendStatusChanged()
-
-      case .failure:
-
-        // 首次安装时可能还没有 VPN 配置，这是正常情况
-        break
-      }
-    }
-  }
-
-  // MARK: - VPN Manager Loading
+// VPN 平台通道由 VpnChannelHandler.swift 通过 Flutter 自动插件注册机制处理
 
   /// 从系统偏好设置中加载 Packet Tunnel Manager。
   ///
