@@ -38,7 +38,7 @@ class VpnChannelHandler: NSObject, FlutterPlugin {
 
     // 监听 VPN 连接状态变化，实时推送给 Flutter
     NotificationCenter.default.addObserver(
-      forName: NSNotification.Name(rawValue: NEVPNConnectionStatusDidChange),
+      forName: NSNotification.Name.NEVPNStatusDidChange,
       object: NEVPNManager.shared().connection,
       queue: .main
     ) { _ in
