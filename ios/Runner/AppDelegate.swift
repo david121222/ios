@@ -36,6 +36,16 @@ class VpnChannelHandler: NSObject, FlutterPlugin {
     self.channel = channel
     registrar.addMethodCallDelegate(instance, channel: channel)
 
+    // App 启动时自动加载已保存的 VPN 配置，使系统设置 > VPN 中能显示该 App 的 VPN 绑定
+    let vpnManager = NEVPNManager.shared()
+    vpnManager.loadFromPreferences { _ in
+      if vpnManager.protocolConfiguration != nil {
+        UserDefaults.standard.set(true, forKey: "vpn_permission_granted")
+        UserDefaults.standard.synchronize()
+        VpnChannelHandler.sendStatusChanged()
+      }
+    }
+
     // 监听 VPN 连接状态变化，实时推送给 Flutter
     NotificationCenter.default.addObserver(
       forName: NSNotification.Name.NEVPNStatusDidChange,
@@ -120,15 +130,18 @@ class VpnChannelHandler: NSObject, FlutterPlugin {
 
     do {
       try configure(server: server, port: port)
-      // 保存配置到系统偏好设置，否则 startVPNTunnel 会报 configurationInvalid
+      // 保存配置到系统偏好设置，保存后才会在 iPhone 系统设置 > VPN 中显示该 App 的 VPN 绑定
       vpnManager.saveToPreferences { error in
         if let error = error {
           result(FlutterError(
             code: "SAVE_ERROR",
-            message: error.localizedDescription,
+            message: "保存 VPN 配置失败：\(error.localizedDescription)",
             details: nil
           ))
         } else {
+          // 保存成功后，标记权限已开通
+          UserDefaults.standard.set(true, forKey: "vpn_permission_granted")
+          UserDefaults.standard.synchronize()
           result(nil)
         }
       }
@@ -177,6 +190,11 @@ class VpnChannelHandler: NSObject, FlutterPlugin {
           details: nil
         ))
       } else {
+        // 加载配置成功后，如果已有协议配置，标记权限已开通（系统设置中能看到该 App 的 VPN 绑定）
+        if self.vpnManager.protocolConfiguration != nil {
+          UserDefaults.standard.set(true, forKey: "vpn_permission_granted")
+          UserDefaults.standard.synchronize()
+        }
         VpnChannelHandler.sendStatusChanged()
         result(nil)
       }
