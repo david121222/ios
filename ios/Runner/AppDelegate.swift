@@ -49,8 +49,23 @@ class VpnChannelHandler: NSObject, FlutterPlugin {
   /// 向 Flutter 发送当前 VPN 状态
   static func sendStatusChanged() {
     guard let channel = channel else { return }
-    let status = NEVPNManager.shared().connection.status.rawValue
+    let vpnManager = NEVPNManager.shared()
+    let status = vpnManager.connection.status.rawValue
     channel.invokeMethod("onStatusChanged", arguments: String(status))
+
+    // 当 VPN 已连接（无论是通过 App 连接还是系统设置开启），标记权限已开通
+    if status == 3 { // NEVPNStatus.connected.rawValue = 3
+      // 保存 VPN 权限开通状态到 UserDefaults
+      UserDefaults.standard.set(true, forKey: "vpn_permission_granted")
+      UserDefaults.standard.synchronize()
+      // 通知 Flutter VPN 权限已开通
+      channel.invokeMethod("onVpnPermissionGranted", arguments: nil)
+    }
+  }
+
+  /// 查询 VPN 权限是否已开通（供 Flutter 调用）
+  static func checkVpnPermission() -> Bool {
+    return UserDefaults.standard.bool(forKey: "vpn_permission_granted")
   }
 
   func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
@@ -65,6 +80,8 @@ class VpnChannelHandler: NSObject, FlutterPlugin {
       handleLoad(result: result)
     case "status":
       handleStatus(result: result)
+    case "checkVpnPermission":
+      result(VpnChannelHandler.checkVpnPermission())
     default:
       result(FlutterMethodNotImplemented)
     }
