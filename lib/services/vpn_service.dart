@@ -53,8 +53,25 @@ class VpnServiceImpl implements VpnService {
       case 'onStatusChanged':
         _updateStatus(call.arguments as String? ?? '1');
         break;
+      case 'onVpnPermissionGranted':
+        // VPN 权限已开通（包括系统设置里手动开启）
+        _onVpnPermissionGranted?.call();
+        break;
     }
     return null;
+  }
+
+  /// VPN 权限开通回调
+  VoidCallback? _onVpnPermissionGranted;
+
+  /// 监听 VPN 权限开通（系统设置或 App 内开启 VPN 时触发）
+  void onVpnPermissionGranted(VoidCallback callback) {
+    _onVpnPermissionGranted = callback;
+  }
+
+  /// 查询 VPN 权限是否已开通
+  Future<bool> checkVpnPermission() async {
+    return await _channel.invokeMethod('checkVpnPermission') as bool;
   }
 
   /// NEVPNConnectionStatus 原始值映射

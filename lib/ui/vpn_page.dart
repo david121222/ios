@@ -19,6 +19,12 @@ class _VpnPageState extends State<VpnPage> {
   void initState() {
     super.initState();
     _vpnService.load();
+    _vpnService.onVpnPermissionGranted(() {
+      // VPN 权限已开通（包括系统设置里手动开启 VPN）
+      setState(() {
+        // 可在此处添加权限开通后的业务逻辑，例如弹窗提示、记录日志等
+      });
+    });
   }
 
   @override
