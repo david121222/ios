@@ -32,6 +32,104 @@ import NetworkExtension
         return super.application(application, didFinishLaunchingWithOptions: launchOptions)
     }
 
+    // MARK: - 自定义 URL Scheme 处理（vpn://...）
+
+    /// 处理自定义 URL Scheme 调起 App（例如：vpn://configure?server=xxx&port=443）
+    override func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey : Any] = [:]) -> Bool {
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let scheme = components.scheme?.lowercased(),
+              scheme == "vpn" else {
+            return super.application(app, open: url, options: options)
+        }
+
+        return handleVpnUrl(url: url)
+    }
+
+    /// 处理 Universal Links（https://yourdomain.com/vpn/configure?server=xxx&port=443）
+    override func application(_ application: UIApplication, continue userActivity: NSUserActivity, restorationHandler: @escaping ([any UIUserActivityRestoring]) -> Void) -> Bool {
+        if userActivity.activityType == NSUserActivityTypeBrowsingWeb,
+           let incomingURL = userActivity.webpageURL {
+            return handleVpnUrl(url: incomingURL)
+        }
+        return super.application(application, continue: userActivity, restorationHandler: restorationHandler)
+    }
+
+    /// 解析 VPN 链接并执行相应操作
+    private func handleVpnUrl(url: URL) -> Bool {
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return false }
+
+        let path = components.path.lowercased()
+        let queryItems = components.queryItems ?? []
+
+        var server: String?
+        var port: Int?
+        for item in queryItems {
+            if item.name.lowercased() == "server" {
+                server = item.value
+            } else if item.name.lowercased() == "port" {
+                port = Int(item.value ?? "")
+            }
+        }
+
+        switch path {
+        case "/configure", "/config":
+            guard let server = server, let port = port else {
+                print("[VPN URL] 缺少 server 或 port 参数")
+                return false
+            }
+            configureAndSaveVpn(server: server, port: port)
+            return true
+
+        case "/connect":
+            connectVpn()
+            return true
+
+        case "/disconnect":
+            disconnectVpn()
+            return true
+
+        case "/status":
+            sendStatusChanged()
+            return true
+
+        default:
+            print("[VPN URL] 未知路径: \(path)")
+            return false
+        }
+    }
+
+    /// 配置并保存 VPN（供链接调用）
+    private func configureAndSaveVpn(server: String, port: Int) {
+        do {
+            try configureVpn(server: server, port: port)
+            vpnManager.saveToPreferences { [weak self] error in
+                if let error = error {
+                    print("[VPN URL] 保存配置失败: \(error.localizedDescription)")
+                } else {
+                    UserDefaults.standard.set(true, forKey: "vpn_permission_granted")
+                    UserDefaults.standard.synchronize()
+                    self?.sendStatusChanged()
+                }
+            }
+        } catch {
+            print("[VPN URL] 配置失败: \(error.localizedDescription)")
+        }
+    }
+
+    /// 发起 VPN 连接（供链接调用）
+    private func connectVpn() {
+        do {
+            try vpnManager.connection.startVPN()
+        } catch {
+            print("[VPN URL] 连接失败: \(error.localizedDescription)")
+        }
+    }
+
+    /// 断开 VPN 连接（供链接调用）
+    private func disconnectVpn() {
+        vpnManager.connection.stopVPN()
+    }
+
     // MARK: - MethodChannel 调用处理
 
     private func handleMethodCall(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
