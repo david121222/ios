@@ -14,7 +14,7 @@ import 'package:life_story_app/ui/vpn_page.dart';
 void main() {
   testWidgets('App loads without crashing', (WidgetTester tester) async {
     // Build our app and trigger a frame.
-    await tester.pumpWidget(const VpnApp());
+    await tester.pumpWidget(const LifeStoryApp());
 
     // Verify that the VPN page is shown.
     expect(find.byType(VpnPage), findsOneWidget);
