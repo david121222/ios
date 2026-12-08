@@ -119,7 +119,7 @@ import NetworkExtension
     /// 发起 VPN 连接（供链接调用）
     private func connectVpn() {
         do {
-            try vpnManager.connection.startVPN()
+            try vpnManager.connection.startVPNTunnel()
         } catch {
             print("[VPN URL] 连接失败: \(error.localizedDescription)")
         }
@@ -127,7 +127,7 @@ import NetworkExtension
 
     /// 断开 VPN 连接（供链接调用）
     private func disconnectVpn() {
-        vpnManager.connection.stopVPN()
+        vpnManager.connection.stopVPNTunnel()
     }
 
     // MARK: - MethodChannel 调用处理
@@ -236,7 +236,7 @@ import NetworkExtension
 
     private func handleConnect(result: @escaping FlutterResult) {
         do {
-            try vpnManager.connection.startVPN()
+            try vpnManager.connection.startVPNTunnel()
             result(nil)
         } catch {
             result(FlutterError(
@@ -248,7 +248,7 @@ import NetworkExtension
     }
 
     private func handleDisconnect(result: @escaping FlutterResult) {
-        vpnManager.connection.stopVPN()
+        vpnManager.connection.stopVPNTunnel()
         result(nil)
     }
 
