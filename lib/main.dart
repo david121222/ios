@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
-import 'services/vpn_service.dart';
+import 'core/config.dart';
+import 'core/locale_controller.dart';
+import 'core/theme/app_theme.dart';
+import 'l10n/gen/app_localizations.dart';
 import 'ui/vpn_page.dart';
 
 /// 全局导航器。
@@ -8,23 +11,32 @@ final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const VpnApp());
+  // Restore the saved language before the first frame so no text flickers.
+  await LocaleController.instance.load();
+  // Load the persisted backend base URL (if any).
+  await AppConfig.instance.loadBaseUrl();
+  runApp(const LifeStoryApp());
 }
 
-class VpnApp extends StatelessWidget {
-  const VpnApp({super.key});
+class LifeStoryApp extends StatelessWidget {
+  const LifeStoryApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'VPN',
-      navigatorKey: navigatorKey,
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue),
+    return ValueListenableBuilder<Locale>(
+      valueListenable: LocaleController.instance.valueListenable,
+      builder: (context, locale, child) => MaterialApp(
+        title: 'VPN',
+        navigatorKey: navigatorKey,
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.lightTheme,
+        onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
+        locale: locale,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: LocaleController.supported,
+        home: const VpnPage(),
       ),
-      home: const VpnPage(),
+      child: const VpnPage(),
     );
   }
 }
