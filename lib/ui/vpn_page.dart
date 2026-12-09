@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../services/vpn_service.dart';
+import 'vpn_binding_page.dart';
+import 'settings_page.dart';
 
 /// VPN 主页面：输入服务器地址与端口，点击按钮连接/断开手机 VPN。
 class VpnPage extends StatefulWidget {
@@ -119,6 +121,18 @@ class _VpnPageState extends State<VpnPage> {
       appBar: AppBar(
         title: const Text('VPN'),
         centerTitle: true,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.settings),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const SettingsPage()),
+              );
+            },
+            tooltip: '设置',
+          ),
+        ],
       ),
       body: Padding(
         padding: const EdgeInsets.all(20),
@@ -223,6 +237,22 @@ class _VpnPageState extends State<VpnPage> {
                       : Colors.blue,
                   foregroundColor: Colors.white,
                 ),
+              ),
+            ),
+
+            // VPN 绑定入口
+            SizedBox(
+              width: double.infinity,
+              height: 50,
+              child: OutlinedButton.icon(
+                onPressed: _vpnService.isConnecting ? null : () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const VpnBindingPage()),
+                  );
+                },
+                icon: const Icon(Icons.link),
+                label: const Text('VPN 绑定'),
               ),
             ),
 
