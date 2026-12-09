@@ -46,7 +46,7 @@ import NetworkExtension
     }
 
     /// 处理 Universal Links（https://yourdomain.com/vpn/configure?server=xxx&port=443）
-    override func application(_ application: UIApplication, continue userActivity: NSUserActivity, restorationHandler: @escaping ([any UIUserActivityRestoring]) -> Void) -> Bool {
+    override func application(_ application: UIApplication, continue userActivity: NSUserActivity, restorationHandler: @escaping ([any UIUserActivityRestoring]?) -> Void) -> Bool {
         if userActivity.activityType == NSUserActivityTypeBrowsingWeb,
            let incomingURL = userActivity.webpageURL {
             return handleVpnUrl(url: incomingURL)
