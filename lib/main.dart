@@ -12,9 +12,17 @@ final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // Restore the saved language before the first frame so no text flickers.
-  await LocaleController.instance.load();
+  try {
+    await LocaleController.instance.load();
+  } catch (e) {
+    print('Locale load error: $e');
+  }
   // Load the persisted backend base URL (if any).
-  await AppConfig.instance.loadBaseUrl();
+  try {
+    await AppConfig.instance.loadBaseUrl();
+  } catch (e) {
+    print('Config load error: $e');
+  }
   runApp(const LifeStoryApp());
 }
 

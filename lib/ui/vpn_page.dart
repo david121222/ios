@@ -18,7 +18,9 @@ class _VpnPageState extends State<VpnPage> {
   @override
   void initState() {
     super.initState();
-    _vpnService.load();
+    _vpnService.load().catchError((e) {
+      print('VPN load error: $e');
+    });
     _vpnService.onVpnPermissionGranted(() {
       // VPN 权限已开通（包括系统设置里手动开启 VPN）
       setState(() {
