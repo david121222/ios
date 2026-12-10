@@ -227,7 +227,7 @@ public class VpnChannelHandler: NSObject {
     _ engineBridge: FlutterImplicitEngineBridge
   ) {
     // Initialize VPN platform channel handler (com.vpn.ios/vpn)
-    vpnHandler = VpnChannelHandler(messenger: engineBridge.binaryMessenger)
+    vpnHandler = VpnChannelHandler(messenger: engineBridge.applicationRegistrar.messenger)
     vpnHandler?.loadVpnOnLaunch()
 
     GeneratedPluginRegistrant.register(
