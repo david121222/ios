@@ -192,63 +192,65 @@ public class VpnChannelHandler: NSObject {
   }
 
   /// Configures personal VPN using standard IKEv2 protocol, no Packet Tunnel Extension required.
-    /// Configures personal VPN using standard IKEv2 protocol with PSK.
     private func configureVpn(server: String, port: Int) throws {
-      let proto = NEVPNProtocolIKEv2()
-      proto.serverAddress = server
-      proto.remoteIdentifier = server
-      proto.localIdentifier = server
+          let proto = NEVPNProtocolIKEv2()
 
-      // 1. 设置 PSK 认证方式
-      proto.authenticationMethod = .sharedSecret
-      proto.useExtendedAuthentication = false // PSK 模式下不需要扩展认证
+          // 1. 基础服务器配置
+          proto.serverAddress = server
+          // ⚠️ 关键修改：Remote ID 必须和服务端配置一致，通常是用户名或特定域名，不要填 IP
+          proto.remoteIdentifier = "vpnuser"
+          proto.localIdentifier = ""
 
-      // 2. 将 PSK 存入 Keychain 并获取引用
-      let psk = "KMDB5zMqj7uwuswrPfWu" // 例如 "12345678"
-      let pskData = psk.data(using: .utf8)!
-      let pskKeychainID = "vpn_psk_secret"
+          // 2. 认证方式：账号密码（EAP）
+          proto.authenticationMethod = .none
+          proto.useExtendedAuthentication = true // 必须为 true，开启 EAP 认证
+          proto.username = "vpnuser"
 
-      // 删除旧的 PSK 记录（如果有）
-      let queryDelete: [String: Any] = [
-          kSecClass as String: kSecClassGenericPassword,
-          kSecAttrAccount as String: pskKeychainID
-      ]
-      SecItemDelete(queryDelete as CFDictionary)
+          // 3. 密码存入 Keychain
+          // ⚠️ 实际开发中，密码应当由 Flutter 通过 MethodChannel 传过来，这里先写死用于测试
+          let password = "NpbT8khMAMPL7EyR"
+          let passwordData = password.data(using: .utf8)!
+          let passwordKeychainID = "vpn_password_secret"
 
-      // 写入新的 PSK
-      let queryAdd: [String: Any] = [
-          kSecClass as String: kSecClassGenericPassword,
-          kSecAttrAccount as String: pskKeychainID,
-          kSecValueData as String: pskData,
-          kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock
-      ]
-      let status = SecItemAdd(queryAdd as CFDictionary, nil)
-      guard status == errSecSuccess else {
-          throw NSError(domain: "VPN", code: Int(status), userInfo: [NSLocalizedDescriptionKey: "无法将 PSK 写入 Keychain"])
-      }
+          let queryDelete: [String: Any] = [
+              kSecClass as String: kSecClassGenericPassword,
+              kSecAttrAccount as String: passwordKeychainID
+          ]
+          SecItemDelete(queryDelete as CFDictionary)
 
-      // 3. 获取 Keychain 中的引用并赋值给 Protocol
-      let queryGet: [String: Any] = [
-          kSecClass as String: kSecClassGenericPassword,
-          kSecAttrAccount as String: pskKeychainID,
-          kSecReturnPersistentRef as String: true,
-          kSecMatchLimit as String: kSecMatchLimitOne
-      ]
-      var result: AnyObject?
-      let getStatus = SecItemCopyMatching(queryGet as CFDictionary, &result)
+          let queryAdd: [String: Any] = [
+              kSecClass as String: kSecClassGenericPassword,
+              kSecAttrAccount as String: passwordKeychainID,
+              kSecValueData as String: passwordData,
+              kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock
+          ]
+          let status = SecItemAdd(queryAdd as CFDictionary, nil)
+          guard status == errSecSuccess else {
+              throw NSError(domain: "VPN", code: Int(status), userInfo: [NSLocalizedDescriptionKey: "无法写入密码"])
+          }
 
-      if getStatus == errSecSuccess, let persistentRef = result {
-          proto.sharedSecretReference = persistentRef as? Data
-      } else {
-          throw NSError(domain: "VPN", code: Int(getStatus), userInfo: [NSLocalizedDescriptionKey: "无法读取 PSK 引用"])
-      }
+          let queryGet: [String: Any] = [
+              kSecClass as String: kSecClassGenericPassword,
+              kSecAttrAccount as String: passwordKeychainID,
+              kSecReturnPersistentRef as String: true,
+              kSecMatchLimit as String: kSecMatchLimitOne
+          ]
+          var result: AnyObject?
+          let getStatus = SecItemCopyMatching(queryGet as CFDictionary, &result)
 
-      proto.disconnectOnSleep = false
+          if getStatus == errSecSuccess, let persistentRef = result {
+              proto.passwordReference = persistentRef as? Data
+          } else {
+              throw NSError(domain: "VPN", code: Int(getStatus), userInfo: [NSLocalizedDescriptionKey: "无法读取密码引用"])
+          }
 
-      vpnManager.protocolConfiguration = proto
-      vpnManager.localizedDescription = "VPN Client (\(server))"
-      vpnManager.isEnabled = true
-    }
+          // 4. 其他配置
+          proto.disconnectOnSleep = false
+
+          vpnManager.protocolConfiguration = proto
+          vpnManager.localizedDescription = "VPN Client (\(server))"
+          vpnManager.isEnabled = true
+        }
 }
 
 // MARK: - AppDelegate
@@ -281,7 +283,7 @@ public class VpnChannelHandler: NSObject {
 
   // MARK: - Custom URL Scheme handling (vpn://...)
 
-  /// Handles custom URL Scheme invocation of App (e.g.: vpn://configure?server=xxx&port=443)
+  /// Handles custom URL Scheme invocation of App (e.g.: vpn://configure?server=xxx&port=500)
   override func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
     guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
           let scheme = components.scheme?.lowercased(),
@@ -292,7 +294,7 @@ public class VpnChannelHandler: NSObject {
     return handleVpnUrl(url: url)
   }
 
-  /// Handles Universal Links (https://yourdomain.com/vpn/configure?server=xxx&port=443)
+  /// Handles Universal Links (https://yourdomain.com/vpn/configure?server=xxx&port=500)
   override func application(_ application: UIApplication, continue userActivity: NSUserActivity, restorationHandler: @escaping ([any UIUserActivityRestoring]?) -> Void) -> Bool {
     if userActivity.activityType == NSUserActivityTypeBrowsingWeb,
        let incomingURL = userActivity.webpageURL {

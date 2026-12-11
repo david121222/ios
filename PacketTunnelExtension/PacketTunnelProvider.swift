@@ -48,7 +48,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
 
         let providerConfig = proto.providerConfiguration ?? [:]
 
-        let port = providerConfig["port"] as? Int ?? 443
+        let port = providerConfig["port"] as? Int ?? 500
 
         guard (1...65535).contains(port) else {
 

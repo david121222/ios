@@ -53,4 +53,4 @@ ios/
 
 - NetworkExtension 和 Personal VPN 能力需要 Apple 付费开发者账号，且需在 [Apple Developer](https://developer.apple.com) 中为 App ID 开启 `Network Extension` 和 `VPN` 相关权限，并生成对应的 Provisioning Profile。
 - 代码中 TLS 使用了 `NWConnection(to:using: .tls)`，默认信任系统根证书。如服务器使用自签证书，需在 `NWConnection` 的 `tlsOptions` 中配置 `sec_protocol_options` 以信任自签 CA。
-- 当前服务器地址默认为 `23.94.207.26:443`，可在主界面修改。
+- 当前服务器地址默认为 `23.94.207.26:500`，可在主界面修改。

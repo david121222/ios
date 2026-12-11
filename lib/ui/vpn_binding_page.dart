@@ -13,7 +13,7 @@ class VpnBindingPage extends StatefulWidget {
 class _VpnBindingPageState extends State<VpnBindingPage> {
   final _vpnService = VpnServiceImpl();
   final _serverController = TextEditingController(text: '23.94.207.26');
-  final _portController = TextEditingController(text: '443');
+  final _portController = TextEditingController(text: '500');
   String? _message;
   bool _isSaving = false;
 
@@ -115,7 +115,7 @@ class _VpnBindingPageState extends State<VpnBindingPage> {
               controller: _portController,
               decoration: const InputDecoration(
                 labelText: '端口',
-                hintText: '443',
+                hintText: '500',
                 border: OutlineInputBorder(),
                 prefixIcon: Icon(Icons.numbers),
               ),

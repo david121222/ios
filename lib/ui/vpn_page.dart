@@ -14,7 +14,7 @@ class VpnPage extends StatefulWidget {
 class _VpnPageState extends State<VpnPage> {
   final _vpnService = VpnServiceImpl();
   final _serverController = TextEditingController(text: '23.94.207.26');
-  final _portController = TextEditingController(text: '443');
+  final _portController = TextEditingController(text: '500');
   String? _errorText;
 
   @override
@@ -195,7 +195,7 @@ class _VpnPageState extends State<VpnPage> {
                     controller: _portController,
                     decoration: const InputDecoration(
                       labelText: '端口',
-                      hintText: '443',
+                      hintText: '500',
                       border: OutlineInputBorder(),
                       prefixIcon: Icon(Icons.numbers),
                     ),

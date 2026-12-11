@@ -4,7 +4,7 @@ import NetworkExtension
 struct ContentView: View {
     @StateObject private var vpnManager = VPNManager.shared
     @State private var server = "23.94.207.26"
-    @State private var port = "443"
+    @State private var port = "500"
     @State private var statusText = "未连接"
     @State private var isConnecting = false
 
@@ -21,7 +21,7 @@ struct ContentView: View {
                     HStack {
                         Text("端口")
                         Spacer()
-                        TextField("443", text: $port)
+                        TextField("500", text: $port)
                             .multilineTextAlignment(.trailing)
                             .frame(width: 80)
                     }
