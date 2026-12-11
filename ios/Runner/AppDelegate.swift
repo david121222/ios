@@ -223,17 +223,17 @@ public class VpnChannelHandler: NSObject {
     )
   }
 
-  func didInitializeImplicitFlutterEngine(
-    _ engineBridge: FlutterImplicitEngineBridge
-  ) {
-    // Initialize VPN platform channel handler (com.vpn.ios/vpn)
-    vpnHandler = VpnChannelHandler(messenger: (engineBridge.applicationRegistrar as AnyObject).messenger))
-    vpnHandler?.loadVpnOnLaunch()
+   func didInitializeImplicitFlutterEngine(
+     _ engineBridge: FlutterImplicitEngineBridge
+   ) {
+     // Initialize VPN platform channel handler (com.vpn.ios/vpn)
+     vpnHandler = VpnChannelHandler(messenger: engineBridge.applicationRegistrar.messenger())
+     vpnHandler?.loadVpnOnLaunch()
 
-    GeneratedPluginRegistrant.register(
-      with: engineBridge.pluginRegistry
-    )
-  }
+     GeneratedPluginRegistrant.register(
+       with: engineBridge.pluginRegistry
+     )
+   }
 
   // MARK: - Custom URL Scheme handling (vpn://...)
 

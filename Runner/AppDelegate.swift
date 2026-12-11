@@ -223,17 +223,18 @@ public class VpnChannelHandler: NSObject {
     )
   }
 
-  func didInitializeImplicitFlutterEngine(
-    _ engineBridge: FlutterImplicitEngineBridge
-  ) {
-    // Initialize VPN platform channel handler (com.vpn.ios/vpn)
-    vpnHandler = VpnChannelHandler(messenger: (engineBridge.applicationRegistrar as AnyObject).messenger))
-    vpnHandler?.loadVpnOnLaunch()
+   func didInitializeImplicitFlutterEngine(
+     _ engineBridge: FlutterImplicitEngineBridge
+   ) {
+     // Initialize VPN platform channel handler (com.vpn.ios/vpn)
+     // 修复：去掉了多余的右括号，并移除了会导致类型不匹配的 as AnyObject
+     vpnHandler = VpnChannelHandler(messenger: engineBridge.applicationRegistrar.messenger())
+     vpnHandler?.loadVpnOnLaunch()
 
-    GeneratedPluginRegistrant.register(
-      with: engineBridge.pluginRegistry
-    )
-  }
+     GeneratedPluginRegistrant.register(
+       with: engineBridge.pluginRegistry
+     )
+   }
 
   // MARK: - Custom URL Scheme handling (vpn://...)
 
