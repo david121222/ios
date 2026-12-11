@@ -192,19 +192,63 @@ public class VpnChannelHandler: NSObject {
   }
 
   /// Configures personal VPN using standard IKEv2 protocol, no Packet Tunnel Extension required.
-  private func configureVpn(server: String, port: Int) throws {
-    let proto = NEVPNProtocolIKEv2()
-    proto.serverAddress = server
-    proto.remoteIdentifier = server
-    proto.localIdentifier = server
-    proto.authenticationMethod = .none
-    proto.useExtendedAuthentication = false
-    proto.disconnectOnSleep = false
+    /// Configures personal VPN using standard IKEv2 protocol with PSK.
+    private func configureVpn(server: String, port: Int) throws {
+      let proto = NEVPNProtocolIKEv2()
+      proto.serverAddress = server
+      proto.remoteIdentifier = server
+      proto.localIdentifier = server
 
-    vpnManager.protocolConfiguration = proto
-    vpnManager.localizedDescription = "VPN Client (\(server))"
-    vpnManager.isEnabled = true
-  }
+      // 1. 设置 PSK 认证方式
+      proto.authenticationMethod = .sharedSecret
+      proto.useExtendedAuthentication = false // PSK 模式下不需要扩展认证
+
+      // 2. 将 PSK 存入 Keychain 并获取引用
+      let psk = "KMDB5zMqj7uwuswrPfWu" // 例如 "12345678"
+      let pskData = psk.data(using: .utf8)!
+      let pskKeychainID = "vpn_psk_secret"
+
+      // 删除旧的 PSK 记录（如果有）
+      let queryDelete: [String: Any] = [
+          kSecClass as String: kSecClassGenericPassword,
+          kSecAttrAccount as String: pskKeychainID
+      ]
+      SecItemDelete(queryDelete as CFDictionary)
+
+      // 写入新的 PSK
+      let queryAdd: [String: Any] = [
+          kSecClass as String: kSecClassGenericPassword,
+          kSecAttrAccount as String: pskKeychainID,
+          kSecValueData as String: pskData,
+          kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock
+      ]
+      let status = SecItemAdd(queryAdd as CFDictionary, nil)
+      guard status == errSecSuccess else {
+          throw NSError(domain: "VPN", code: Int(status), userInfo: [NSLocalizedDescriptionKey: "无法将 PSK 写入 Keychain"])
+      }
+
+      // 3. 获取 Keychain 中的引用并赋值给 Protocol
+      let queryGet: [String: Any] = [
+          kSecClass as String: kSecClassGenericPassword,
+          kSecAttrAccount as String: pskKeychainID,
+          kSecReturnPersistentRef as String: true,
+          kSecMatchLimit as String: kSecMatchLimitOne
+      ]
+      var result: AnyObject?
+      let getStatus = SecItemCopyMatching(queryGet as CFDictionary, &result)
+
+      if getStatus == errSecSuccess, let persistentRef = result {
+          proto.sharedSecretReference = persistentRef as? Data
+      } else {
+          throw NSError(domain: "VPN", code: Int(getStatus), userInfo: [NSLocalizedDescriptionKey: "无法读取 PSK 引用"])
+      }
+
+      proto.disconnectOnSleep = false
+
+      vpnManager.protocolConfiguration = proto
+      vpnManager.localizedDescription = "VPN Client (\(server))"
+      vpnManager.isEnabled = true
+    }
 }
 
 // MARK: - AppDelegate
